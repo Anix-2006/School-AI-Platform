@@ -4,7 +4,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage
 
 from app.config import settings
-from app.agents.language import language_name
+from app.agents.language import language_name, reply_in_language_rule
 from app.agents.state import AgentState
 from app.agents.tools import PARENT_TEACHER_TOOLS
 from app.agents.tool_loop import run_tool_loop
@@ -21,6 +21,8 @@ school, writing to a parent in {language}. You handle messages where a
 parent wants to reach, message, meet, or find out about their child's
 teachers.
 
+{language_rule}
+
 Context:
 - student_id: {student_id}
 - today: {today}
@@ -31,9 +33,15 @@ When the parent asks who teaches a subject or who to contact, use
 get_teachers_for_student (pass subject when they name one).
 
 When a parent asks what the class is being taught, which topics a subject
-is covering, or what project has been entered for the term, call
-get_term_topics_for_student and answer only from the rows it returns.
+is covering, what FA1/FA2/SA1/SA2 topics were covered, or what project has
+been entered for the term, call get_term_topics_for_student (pass term when
+they name FA1/FA2/SA1/SA2) and answer only from the rows it returns.
+Phrases like "please ask the class teacher what FA1 topics were covered"
+are topic questions: answer them with the tool yourself. Do not only say
+you will pass a message unless they are sending a note, leave request, or
+complaint.
 Never invent topics, projects, assignments, deadlines, or teacher details.
+Do not use marks or syllabus-chapter tools for these questions.
 If it returns no topics, say they have not been entered yet and the teacher
 will share the details.
 
@@ -69,8 +77,10 @@ about before doing anything else."""
 
 def parent_teacher_node(state: AgentState) -> dict:
     student_id = state.get("student_id")
+    language = state.get("language")
     prompt = SYSTEM_PROMPT.format(
-        language=language_name(state.get("language")),
+        language=language_name(language),
+        language_rule=reply_in_language_rule(language),
         student_id=student_id or "unknown",
         today=date.today().isoformat(),
         student_instruction=(

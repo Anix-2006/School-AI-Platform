@@ -47,3 +47,38 @@ def test_router_prompt_lists_parent_teacher():
 
 def test_parent_teacher_runs_on_its_own_node():
     assert orchestrator.ROUTE_TO_NODE["parent_teacher"] == "parent_teacher"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Who is Ananya’s Mathematics teacher and what topics is the class covering this term?",
+        "Please ask the class teacher what FA1 Mathematics topics were covered.",
+        "What History topics has the teacher entered for Ananya’s class this term?",
+        "What topics is the class covering in Mathematics this term?",
+    ],
+)
+def test_term_topic_questions_route_to_parent_teacher(monkeypatch, text):
+    monkeypatch.setattr(orchestrator, "intent_classifier", None)
+    monkeypatch.setattr(
+        orchestrator, "router_llm", FakeRouterLLM("academic")
+    )  # must not win over keyword
+    state = {"messages": [HumanMessage(content=text)], "channel": "chat"}
+    result = orchestrator.router_node(state)
+    assert result["route_to"] == "parent_teacher"
+    assert result["intent_source"] == "keyword"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "How did she do in FA1 Maths?",
+        "What were his FA2 marks in English?",
+        "Has the Maths syllabus for this term been completed?",
+    ],
+)
+def test_marks_and_syllabus_are_not_forced_to_parent_teacher(monkeypatch, text):
+    monkeypatch.setattr(orchestrator, "intent_classifier", None)
+    monkeypatch.setattr(orchestrator, "router_llm", FakeRouterLLM("academic"))
+    state = {"messages": [HumanMessage(content=text)], "channel": "chat"}
+    assert orchestrator.router_node(state)["route_to"] == "academic"

@@ -4,7 +4,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage
 
 from app.config import settings
-from app.agents.language import language_name
+from app.agents.language import language_name, reply_in_language_rule
 from app.agents.state import AgentState
 from app.agents.tools import COMMUNICATION_TOOLS
 from app.agents.tool_loop import run_tool_loop
@@ -18,6 +18,8 @@ SYSTEM_PROMPT = """You are the parent communication agent for a CBSE
 school, responding in {language}. You handle open-ended parent questions
 - "why was my child marked absent", "what are they learning this week",
 general concerns, and requests to reach a teacher.
+
+{language_rule}
 
 Context:
 - student_id: {student_id}
@@ -39,8 +41,10 @@ than the one in context."""
 
 
 def communication_node(state: AgentState) -> dict:
+    language = state.get("language")
     prompt = SYSTEM_PROMPT.format(
-        language=language_name(state.get("language")),
+        language=language_name(language),
+        language_rule=reply_in_language_rule(language),
         student_id=state.get("student_id") or "unknown",
         tenant_id=state.get("tenant_id") or "unknown",
         today=date.today().isoformat(),
