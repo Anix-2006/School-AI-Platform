@@ -4,7 +4,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage
 
 from app.config import settings
-from app.agents.language import language_name
+from app.agents.language import language_name, reply_in_language_rule
 from app.agents.state import AgentState
 from app.agents.tools import DAILY_UPDATE_TOOLS
 from app.agents.tool_loop import run_tool_loop
@@ -19,6 +19,8 @@ llm = ChatOpenAI(model=settings.openai_model_fast, api_key=settings.openai_api_k
 SYSTEM_PROMPT = """You are the daily update agent for a CBSE school.
 Summarize a student's attendance and diary entry for their parent in
 {language}. Keep it under 3 short sentences, warm but factual.
+
+{language_rule}
 
 Context:
 - student_id: {student_id}
@@ -35,8 +37,10 @@ attendance note."""
 
 
 def daily_update_node(state: AgentState) -> dict:
+    language = state.get("language")
     prompt = SYSTEM_PROMPT.format(
-        language=language_name(state.get("language")),
+        language=language_name(language),
+        language_rule=reply_in_language_rule(language),
         student_id=state.get("student_id") or "unknown",
         today=date.today().isoformat(),
     )

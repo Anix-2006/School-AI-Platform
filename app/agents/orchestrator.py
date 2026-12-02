@@ -38,21 +38,28 @@ Parents write in English, Hindi, or Hinglish (romanized Hindi).
   today's class activity.
   e.g. "Was my child present today?", "Aaj ka homework kya hai?"
 - "academic" - results and progress: marks, test/FA/SA scores, rank card,
-  report card, syllabus progress or chapters completed, developmental
-  milestones, whether performance is improving or dropping.
+  report card, syllabus chapter completion, developmental milestones,
+  whether performance is improving or dropping.
   e.g. "How did she do in FA1 Maths?", "Mere bete ka rank kya hai?",
-  "हिंदी का सिलेबस कितना पूरा हुआ?"
+  "हिंदी का सिलेबस कितना पूरा हुआ?", "Which chapters are done in Maths?"
 - "parent_teacher" - reaching or asking about a teacher: message or inform
   a teacher (late, leave, absence notice), meeting or call requests, who
   teaches a subject, teacher contact details, special requests for the
-  teacher, complaints about a teacher, and behaviour, bullying, wellbeing,
-  or safety concerns that need the teacher's attention.
+  teacher, complaints about a teacher, behaviour/bullying/wellbeing/
+  safety concerns, AND what topics or projects the teacher entered for
+  the class this term (including FA1/FA2/SA1/SA2 topic lists).
   e.g. "Please tell the class teacher she'll be late", "Who teaches Maths?",
-  "Some kids keep pushing my son", "Class teacher se baat karni hai"
+  "What topics is the class covering in Mathematics this term?",
+  "What FA1 Maths topics were covered?", "Which History topics has the
+  teacher entered?", "Some kids keep pushing my son"
 - "communication" - anything else: school timings, holidays, events, fees,
-  transport, uniform, books, exam timetable, what is taught in the
-  curriculum, app settings, greetings and thanks.
+  transport, uniform, books, exam timetable, general curriculum overview,
+  app settings, greetings and thanks.
   e.g. "When is the annual day?", "Fees kaise bharni hai?", "Thank you!"
+
+Do not send "topics covered / topics entered / class covering this term"
+to academic or daily_update when the parent is asking for the teacher's
+topic list (use parent_teacher). Marks and rank stay academic.
 
 Reply with only the route name, nothing else."""
 
@@ -83,6 +90,17 @@ def _llm_route(state: AgentState) -> str:
 def router_node(state: AgentState) -> dict:
     started = time.perf_counter()
     text = _latest_user_text(state["messages"])
+    # Teacher-entered term topics must beat the classifier, which often
+    # maps "FA1 … topics" to academic because of the FA/SA label.
+    topic_route = _term_topics_route(text)
+    if topic_route:
+        return {
+            "route_to": topic_route,
+            "intent": topic_route,
+            "intent_source": "keyword",
+            "intent_confidence": 1.0,
+            "router_ms": round((time.perf_counter() - started) * 1000),
+        }
     if state.get("channel") == "voice":
         keyword_route = _voice_keyword_route(text)
         if keyword_route:
@@ -132,6 +150,31 @@ _VOICE_ROUTES = (
         re.IGNORECASE,
     )),
 )
+
+_TOPIC_LIST = re.compile(
+    r"\b(topics?|projects?|assignments?|covering|being taught|teacher entered|"
+    r"class covering|topic list)\b",
+    re.IGNORECASE,
+)
+_SCORE_WORDS = re.compile(
+    r"\b(mark|marks|score|scores|rank|result|results|report card|how did|"
+    r"number|numbers|अंक|रैंक|मार्क्स)\b",
+    re.IGNORECASE,
+)
+_SYLLABUS_PROGRESS = re.compile(
+    r"\b(syllabus|chapters?\s+(done|completed|finished)|how much .+ covered|"
+    r"सिलेबस|पाठ्यक्रम)\b",
+    re.IGNORECASE,
+)
+
+
+def _term_topics_route(text: str) -> str | None:
+    """Route teacher-entered term topic lists to parent_teacher."""
+    if not text or not _TOPIC_LIST.search(text):
+        return None
+    if _SCORE_WORDS.search(text) or _SYLLABUS_PROGRESS.search(text):
+        return None
+    return "parent_teacher"
 
 
 def _voice_keyword_route(text: str) -> str | None:
